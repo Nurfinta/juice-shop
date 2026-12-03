@@ -1,0 +1,20 @@
+name: Models Test
+
+on:
+  pull_request:
+
+permissions:
+  models: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Panggil model (contoh resmi)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -sS -i "https://models.github.ai/inference/chat/completions" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -d '{"messages":[{"role":"user","content":"Explain recursion in one sentence."}],"model":"openai/gpt-4.1"}'
