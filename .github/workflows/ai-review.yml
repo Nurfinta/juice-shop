@@ -7,7 +7,6 @@ on:
 permissions:
   contents: read
   pull-requests: write
-  models: read
 
 jobs:
   review:
@@ -21,11 +20,11 @@ jobs:
       - name: Ambil diff PR
         run: gh pr diff ${{ github.event.pull_request.number }} > pr.diff
 
-      - name: Review dengan GitHub Models
+      - name: Review dengan Gemini
         env:
-          MODEL_API_KEY: ${{ github.token }}
-          MODEL_BASE_URL: https://models.github.ai/inference
-          MODEL_NAME: openai/gpt-4.1
+          MODEL_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODEL_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+          MODEL_NAME: gemini-4-hydrogen
         run: python3 .github/scripts/ai_review.py pr.diff > review.md
 
       - name: Posting komentar ke PR

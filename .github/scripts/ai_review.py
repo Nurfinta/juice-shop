@@ -23,9 +23,7 @@ url = os.environ["MODEL_BASE_URL"].rstrip("/") + "/chat/completions"
 result = subprocess.run(
     [
         "curl", "-sS", "-L", "-X", "POST", url,
-        "-H", "Accept: application/vnd.github+json",
         "-H", "Authorization: Bearer " + os.environ["MODEL_API_KEY"],
-        "-H", "X-GitHub-Api-Version: 2022-11-28",
         "-H", "Content-Type: application/json",
         "--data-binary", "@" + f.name,
         "-w", "\nHTTP_STATUS:%{http_code}",
