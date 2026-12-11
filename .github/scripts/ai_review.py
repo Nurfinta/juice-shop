@@ -26,6 +26,7 @@ def call(model, with_effort):
         payload["reasoning_effort"] = "low"
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
         json.dump(payload, f)
+    mulai = time.time()
     r = subprocess.run(
         [
             "curl", "-sS", "-X", "POST", base + "/chat/completions",
@@ -37,19 +38,29 @@ def call(model, with_effort):
         ],
         capture_output=True, text=True, timeout=180,
     )
+    detik = round(time.time() - mulai, 1)
     body, _, status = r.stdout.rpartition("\nHTTP_STATUS:")
-    return status.strip(), body, r.stderr
+    return status.strip(), body, r.stderr, detik
 
 
 for model in models:
     with_effort = True
     for attempt in range(3):
-        status, body, err = call(model, with_effort)
+        status, body, err, detik = call(model, with_effort)
         if status == "200":
             try:
-                text = json.loads(body)["choices"][0]["message"]["content"]
+                data = json.loads(body)
+                text = data["choices"][0]["message"]["content"]
+                u = data.get("usage", {})
+                info = (
+                    "Model: " + model + ", waktu panggilan: " + str(detik) + " detik, token: masukan "
+                    + str(u.get("prompt_tokens", "?")) + ", keluaran "
+                    + str(u.get("completion_tokens", "?")) + ", total "
+                    + str(u.get("total_tokens", "?"))
+                )
+                sys.stderr.write(info + "\n")
                 print("## Review AI\n")
-                print("_Model: " + model + "_\n")
+                print("_" + info + "_\n")
                 print(text)
                 sys.exit(0)
             except Exception:
