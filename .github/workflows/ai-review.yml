@@ -27,8 +27,8 @@ jobs:
         env:
           MODEL_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MODEL_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
-          MODEL_NAME: gemini-2.5-flash
-          MODEL_FALLBACKS: gemini-2.5-flash-lite,gemini-4-hydrogen
+          MODEL_NAME: gemini-3.5-flash
+          MODEL_FALLBACKS: gemini-3.5-flash-lite,gemini-4-hydrogen
         run: python3 .github/scripts/ai_review.py pr.diff notes.txt > review.md
 
       - name: Posting komentar ke PR
