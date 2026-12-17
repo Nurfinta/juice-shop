@@ -17,8 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Ambil diff PR
-        run: gh pr diff ${{ github.event.pull_request.number }} > pr.diff
+      - name: Ambil diff dan catatan PR
+        run: |
+          gh pr diff ${{ github.event.pull_request.number }} > pr.diff
+          gh pr view ${{ github.event.pull_request.number }} --json title,body,commits \
+            --jq '"Judul: " + .title + "\n\nDeskripsi:\n" + (.body // "") + "\n\nPesan commit:\n" + ([.commits[].messageHeadline] | join("\n"))' > notes.txt || : > notes.txt
 
       - name: Review dengan Gemini
         env:
@@ -26,7 +29,7 @@ jobs:
           MODEL_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
           MODEL_NAME: gemini-2.5-flash
           MODEL_FALLBACKS: gemini-2.5-flash-lite,gemini-4-hydrogen
-        run: python3 .github/scripts/ai_review.py pr.diff > review.md
+        run: python3 .github/scripts/ai_review.py pr.diff notes.txt > review.md
 
       - name: Posting komentar ke PR
         run: gh pr comment ${{ github.event.pull_request.number }} --body-file review.md
