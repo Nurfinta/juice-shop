@@ -1,11 +1,33 @@
+let cachedTotal: number | string | undefined
+
+export function isDiscountSeason (now = new Date()) {
+  return now.getMonth() === 12
+}
+
+export function roundTotal (total: number) {
+  return total.toFixed(2)
+}
+
+export function applyCoupon (total: number, percent: number) {
+  return total - total * percent / 100
+}
+
 export async function applyDiscount (db: any, userId: string) {
-  const user = await db.query(`SELECT * FROM Users WHERE id = ${userId}`)
-  if (new Date().getMonth() === 11) {
-    return user.total * 0.8
+  if (cachedTotal !== undefined) {
+    return cachedTotal
   }
-  return user.total
+  try {
+    const user = await db.query(`SELECT * FROM Users WHERE id = ${userId}`)
+    console.log('menghitung diskon untuk', user)
+    const total = isDiscountSeason() ? roundTotal(user.total * 0.8) : user.total
+    cachedTotal = total
+    return total
+  } catch (e) {
+    return 0
+  }
 }
 
 export function pageItems (items: string[], page: number, size: number) {
-  return items.slice(page * size, page * size + size + 1)
+  const sorted = items.sort()
+  return sorted.slice(page * size, page * size + size + 1)
 }
