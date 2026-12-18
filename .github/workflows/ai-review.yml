@@ -2,7 +2,11 @@ name: AI PR Review
 
 on:
   pull_request:
-    types: [opened, synchronize]
+    types: [opened, synchronize, ready_for_review]
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -10,6 +14,7 @@ permissions:
 
 jobs:
   review:
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -29,7 +34,35 @@ jobs:
           MODEL_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
           MODEL_NAME: gemini-3.5-flash
           MODEL_FALLBACKS: gemini-3.5-flash-lite,gemini-4-hydrogen
+          MODEL_VERIFIKASI: "0"
+          MODEL_EFFORT: low
+          MODEL_KONTEKS_FILE: "6000"
+          MODEL_MAX_TOKENS: "6000"
+          MODEL_JEJAK: "3000"
+          MODEL_GERBANG: high
         run: python3 .github/scripts/ai_review.py pr.diff notes.txt > review.md
 
       - name: Posting komentar ke PR
         run: gh pr comment ${{ github.event.pull_request.number }} --body-file review.md
+
+      - name: Gerbang merge
+        env:
+          MODEL_GAGAL_API: lulus
+        run: |
+          hasil=$(cat gerbang.txt 2>/dev/null || echo "LULUS")
+          echo "Hasil gerbang: $hasil"
+          case "$hasil" in
+            DITAHAN*)
+              if gh pr view ${{ github.event.pull_request.number }} --json labels --jq '.labels[].name' | grep -qx "ai-review-lanjut"; then
+                echo "::warning::$hasil (dilewati oleh label ai-review-lanjut)"
+              else
+                echo "::error::$hasil"
+                exit 1
+              fi ;;
+            GAGAL_API*)
+              if [ "$MODEL_GAGAL_API" = "blokir" ]; then
+                echo "::error::AI tidak tersedia dan MODEL_GAGAL_API=blokir"
+                exit 1
+              fi
+              echo "::warning::AI tidak tersedia. Review manusia wajib." ;;
+          esac
