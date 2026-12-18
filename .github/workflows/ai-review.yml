@@ -19,13 +19,16 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 400
 
       - name: Ambil diff dan catatan PR
         run: |
-          gh pr diff ${{ github.event.pull_request.number }} > pr.diff
-          gh pr view ${{ github.event.pull_request.number }} --json title,body,commits \
+          gh pr diff "$PR" > pr.diff
+          gh pr view "$PR" --json title,body,commits \
             --jq '"Judul: " + .title + "\n\nDeskripsi:\n" + (.body // "") + "\n\nPesan commit:\n" + ([.commits[].messageHeadline] | join("\n"))' > notes.txt || : > notes.txt
 
       - name: Review dengan Gemini
@@ -39,26 +42,39 @@ jobs:
           MODEL_KONTEKS_FILE: "6000"
           MODEL_MAX_TOKENS: "6000"
           MODEL_JEJAK: "3000"
+          MODEL_PETA: "4000"
           MODEL_GERBANG: high
         run: python3 .github/scripts/ai_review.py pr.diff notes.txt > review.md
 
       - name: Posting komentar ke PR
-        run: gh pr comment ${{ github.event.pull_request.number }} --body-file review.md
+        run: gh pr comment "$PR" --body-file review.md
 
       - name: Gerbang merge
         env:
+          # lulus | blokir : apa yang dilakukan jika AI tidak tersedia
           MODEL_GAGAL_API: lulus
+          # peringatan | blokir : apa yang dilakukan jika AI meminta bukti tambahan (BUTUH_BUKTI)
+          MODEL_BUKTI: peringatan
         run: |
-          hasil=$(cat gerbang.txt 2>/dev/null || echo "LULUS")
+          hasil=$(head -n 1 gerbang.txt 2>/dev/null || echo "GAGAL_API: gerbang.txt tidak dibuat")
           echo "Hasil gerbang: $hasil"
+          labels=$(gh pr view "$PR" --json labels --jq '.labels[].name')
+          lanjut=0
+          if grep -qx "ai-review-lanjut" <<< "$labels"; then lanjut=1; fi
           case "$hasil" in
             DITAHAN*)
-              if gh pr view ${{ github.event.pull_request.number }} --json labels --jq '.labels[].name' | grep -qx "ai-review-lanjut"; then
+              if [ "$lanjut" = "1" ]; then
                 echo "::warning::$hasil (dilewati oleh label ai-review-lanjut)"
               else
                 echo "::error::$hasil"
                 exit 1
               fi ;;
+            BUTUH_BUKTI*)
+              if [ "$MODEL_BUKTI" = "blokir" ] && [ "$lanjut" != "1" ]; then
+                echo "::error::$hasil"
+                exit 1
+              fi
+              echo "::warning::$hasil" ;;
             GAGAL_API*)
               if [ "$MODEL_GAGAL_API" = "blokir" ]; then
                 echo "::error::AI tidak tersedia dan MODEL_GAGAL_API=blokir"
