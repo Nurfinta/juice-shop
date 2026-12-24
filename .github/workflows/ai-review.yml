@@ -37,12 +37,13 @@ jobs:
           MODEL_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
           MODEL_NAME: gemini-3.5-flash
           MODEL_FALLBACKS: gemini-3.5-flash-lite,gemini-4-hydrogen
-          MODEL_VERIFIKASI: "0"
+          MODEL_VERIFIKASI: auto
           MODEL_EFFORT: low
           MODEL_KONTEKS_FILE: "6000"
           MODEL_MAX_TOKENS: "6000"
           MODEL_JEJAK: "3000"
           MODEL_PETA: "4000"
+          MODEL_DIFF: "40000"
           MODEL_GERBANG: high
         run: python3 .github/scripts/ai_review.py pr.diff notes.txt > review.md
 
