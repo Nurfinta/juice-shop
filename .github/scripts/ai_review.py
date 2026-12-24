@@ -521,7 +521,7 @@ def ambil_bukti_ai(teks, maks=3):
     hasil = []
     for baris in teks[m.end():].splitlines():
         b = re.sub(r"^[\s\-*•\d.)]+", "", baris).strip().strip("*").strip()
-        if len(b) >= 15 and not b.startswith(("Ringkasan", "---")):
+        if len(b) >= 15 and not b.startswith(("Ringkasan", "---")) and not re.match(r"(?i)(perbaiki|hapus|ganti|ubah|hilangkan|refactor)\b", b):
             hasil.append(b)
     return hasil[:maks]
 
@@ -619,7 +619,7 @@ D. TIDAK BISA DINILAI DARI SINI
 Maksimal 4 butir: hal yang tidak ada di diff (data produksi, konfigurasi runtime, concurrency, layanan lain, pemanggil di luar repo), dan siapa atau apa yang bisa menjawabnya.
 
 E. BUKTI YANG DIMINTA SEBELUM MERGE
-Maksimal 3 butir, urutkan dari yang paling murah dikerjakan.
+Maksimal 3 butir berisi BUKTI yang harus ditunjukkan developer agar reviewer yakin (hasil tes yang dijalankan, query, log, atau tangkapan layar), urutkan dari yang paling murah. Jangan menulis saran perbaikan kode seperti "perbaiki X" atau "hapus Y". Contoh yang benar: "Tunjukkan hasil tes yang memanggil applyDiscount untuk dua pengguna berbeda". Boleh kosong jika bagian C sudah memuat cara pembuktian untuk semua temuan.
 
 Aturan:
 - Status "terbukti" hanya jika kamu bisa menyalin satu baris kode yang langsung menunjukkan masalahnya. Kalau tidak bisa, status harus "hipotesis".
@@ -645,7 +645,7 @@ PROMPT_VERIFIKASI = """Di bawah ada diff dan hasil analisis awal. Periksa ulang,
 1. Untuk tiap temuan "terbukti", tanyakan: apakah baris itu benar-benar menunjukkan kesalahan, atau perilaku yang disengaja (lihat nama fungsi, komentar, deskripsi, pola penyaringan)? Jika disengaja atau tidak jelas, ubah menjadi "hipotesis" atau pindahkan ke bagian D.
 2. Hapus temuan yang sama sekali tidak didukung kode.
 3. Telusuri lagi keenam pertanyaan pemetaan (perubahan bentuk bagi pemanggil, state bersama, kegagalan tanpa suara, data keluar, asumsi tak dicek, kemampuan diuji) dan tambahkan temuan yang terlewat dengan format yang sama.
-4. Pertahankan lima bagian A sampai E dan format tiap temuan ("File: ... — Fungsi: ..." beserta baris Status, Bukti, Skenario, Syarat, Cara membuktikan atau menyangkal, Severity, Dugaan).
+4. Pastikan bagian E hanya berisi permintaan bukti, bukan saran perbaikan kode. Pertahankan lima bagian A sampai E dan format tiap temuan ("File: ... — Fungsi: ..." beserta baris Status, Bukti, Skenario, Syarat, Cara membuktikan atau menyangkal, Severity, Dugaan).
 Tulis hasil akhir yang lengkap, bukan hanya perubahannya. Jangan pernah menulis bahwa kode "aman". Bahasa Indonesia.
 
 """
@@ -771,6 +771,14 @@ if MODE_VERIF == "1" or (MODE_VERIF == "auto" and ada_terbukti):
 elif MODE_VERIF == "auto":
     status_verifikasi = "tidak perlu (tidak ada temuan dengan kutipan cocok)"
 
+ringkas_gagal = ""
+if log:
+    hitung = {}
+    for entri in log:
+        mm = re.match(r"\[(.*?)\] status=(\S*)", entri)
+        kunci = (mm.group(1) + " status " + mm.group(2)) if mm else "tidak dikenal"
+        hitung[kunci] = hitung.get(kunci, 0) + 1
+    ringkas_gagal = ", kegagalan: " + "; ".join(k + " x" + str(n) for k, n in hitung.items())
 masalah_ai = []
 if terpotong_ai:
     masalah_ai.append(("jawaban AI terpotong oleh batas token (MODEL_MAX_TOKENS=" + str(MAX_TOKENS) + "), bagian temuan mungkin hilang",
@@ -792,7 +800,7 @@ if fakta["klaim_hilang"]:
 info = ("Model: " + model_ok + ", waktu total: " + str(round(time.time() - MULAI, 1)) + " detik (" + str(total["percobaan"])
         + " panggilan, " + str(len(log)) + " gagal), token: masukan " + str(total["masukan"]) + ", keluaran "
         + str(total["keluaran"]) + ", total " + str(total["semua"]) + ", catatan developer: " + status_catatan
-        + ", verifikasi ulang: " + status_verifikasi + (", JAWABAN TERPOTONG" if terpotong_ai else ""))
+        + ", verifikasi ulang: " + status_verifikasi + (", JAWABAN TERPOTONG" if terpotong_ai else "") + ringkas_gagal)
 
 # ---------------------------------------------------------------- putuskan dan cetak
 keputusan, diminta = putuskan_gerbang(temuan, fakta, tidak_ditinjau, verif_gagal, masalah_ai)
@@ -816,6 +824,8 @@ bagian_gerbang += ("\n_Gerbang ini hanya menilai apa yang terlihat dari diff dan
                    "Bagian \"Tidak bisa dinilai dari sini\" tetap butuh manusia._\n")
 
 sys.stderr.write(info + "\n" + ringkasan + keputusan + "\n")
+if log:
+    sys.stderr.write("Log kegagalan model (lengkap):\n" + "\n".join(log) + "\n")
 print("## Review AI\n")
 print("_" + info + "_\n")
 print("> Ini peta ketidakpastian, bukan jaminan bebas bug. \"Kutipan cocok\" berarti baris kode itu memang ada, bukan bahwa itu pasti bug; sisanya dugaan yang perlu diuji.\n")
