@@ -1,0 +1,85 @@
+name: AI PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 400
+
+      - name: Ambil diff dan catatan PR
+        run: |
+          gh pr diff "$PR" > pr.diff
+          gh pr view "$PR" --json title,body,commits \
+            --jq '"Judul: " + .title + "\n\nDeskripsi:\n" + (.body // "") + "\n\nPesan commit:\n" + ([.commits[].messageHeadline] | join("\n"))' > notes.txt || : > notes.txt
+
+      - name: Review dengan Gemini
+        env:
+          MODEL_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODEL_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+          MODEL_NAME: gemini-3.5-flash
+          MODEL_FALLBACKS: gemini-3.5-flash-lite,gemini-4-hydrogen
+          MODEL_VERIFIKASI: auto
+          MODEL_EFFORT: low
+          MODEL_KONTEKS_FILE: "6000"
+          MODEL_MAX_TOKENS: "6000"
+          MODEL_JEJAK: "3000"
+          MODEL_PETA: "4000"
+          MODEL_DIFF: "40000"
+          MODEL_GERBANG: high
+        run: python3 .github/scripts/ai_review.py pr.diff notes.txt > review.md
+
+      - name: Posting komentar ke PR
+        run: gh pr comment "$PR" --body-file review.md
+
+      - name: Gerbang merge
+        env:
+          # lulus | blokir : apa yang dilakukan jika AI tidak tersedia
+          MODEL_GAGAL_API: lulus
+          # peringatan | blokir : apa yang dilakukan jika AI meminta bukti tambahan (BUTUH_BUKTI)
+          MODEL_BUKTI: peringatan
+        run: |
+          hasil=$(head -n 1 gerbang.txt 2>/dev/null || echo "GAGAL_API: gerbang.txt tidak dibuat")
+          echo "Hasil gerbang: $hasil"
+          labels=$(gh pr view "$PR" --json labels --jq '.labels[].name')
+          lanjut=0
+          if grep -qx "ai-review-lanjut" <<< "$labels"; then lanjut=1; fi
+          case "$hasil" in
+            DITAHAN*)
+              if [ "$lanjut" = "1" ]; then
+                echo "::warning::$hasil (dilewati oleh label ai-review-lanjut)"
+              else
+                echo "::error::$hasil"
+                exit 1
+              fi ;;
+            BUTUH_BUKTI*)
+              if [ "$MODEL_BUKTI" = "blokir" ] && [ "$lanjut" != "1" ]; then
+                echo "::error::$hasil"
+                exit 1
+              fi
+              echo "::warning::$hasil" ;;
+            GAGAL_API*)
+              if [ "$MODEL_GAGAL_API" = "blokir" ]; then
+                echo "::error::AI tidak tersedia dan MODEL_GAGAL_API=blokir"
+                exit 1
+              fi
+              echo "::warning::AI tidak tersedia. Review manusia wajib." ;;
+          esac
